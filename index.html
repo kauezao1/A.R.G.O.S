@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Argos teste de movimento</title>
+<meta name="claude:search" content="Argos é um painel futurista de vigilância pela webcam. Uma IA procura pessoas e o painel marca movimento, fica vermelho no alerta e verde com a área limpa, e lista os alertas com foto.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;900&family=Share+Tech+Mono&display=swap">
+<style>
+/* layout: visor grande com painel lateral; uma coluna no celular. Tema escuro fixo, estilo HUD */
+:root{--bg:#010802;--panel:#04140a;--fg:#c9ffd6;--mute:#6fbd85;--cyan:#39ff6a;--ok:#39ff6a;--bad:#ff4a3d;--line:#14492a;--s:var(--cyan);color-scheme:dark}
+body{background:var(--bg) linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 40px;color:var(--fg);font:15px/1.5 'Share Tech Mono',ui-monospace,monospace}
+main{max-width:1000px;margin:0 auto;padding-block:18px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--cyan);padding-bottom:8px}
+h1{margin:0;font:900 30px Orbitron,sans-serif;letter-spacing:.35em;color:var(--cyan);text-shadow:0 0 14px var(--cyan)}
+section,aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+#banner{font:900 clamp(20px,4.5vw,34px) Orbitron,sans-serif;text-align:center;letter-spacing:.12em;padding:14px 8px;color:var(--s);border:2px solid var(--s);background:var(--panel);text-shadow:0 0 12px var(--s);box-shadow:0 0 18px -4px var(--s)}
+.ok{--s:var(--ok)}.bad{--s:var(--bad)}
+.visor{position:relative;background:#000;aspect-ratio:4/3;max-width:100%;border:1px solid var(--line);overflow:hidden}
+video,#over{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.c{position:absolute;width:34px;height:34px;border:3px solid var(--s);z-index:2}
+.a{top:8px;left:8px;border-right:0;border-bottom:0}.b{top:8px;right:8px;border-left:0;border-bottom:0}.d{bottom:8px;left:8px;border-right:0;border-top:0}.e{bottom:8px;right:8px;border-left:0;border-top:0}
+.scan{position:absolute;left:0;right:0;height:2px;background:var(--cyan);box-shadow:0 0 16px 3px var(--cyan);opacity:.6;animation:s 3s linear infinite;display:none}
+.on .scan{display:block}
+@keyframes s{from{top:0}to{top:100%}}
+@media (prefers-reduced-motion:reduce){.scan{animation:none;opacity:0}}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font:600 13px Orbitron,sans-serif;letter-spacing:.08em;padding:13px 16px;border:1px solid var(--cyan);background:transparent;color:var(--cyan);cursor:pointer}
+button.main{background:var(--cyan);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.box{background:var(--panel);border:1px solid var(--line);padding:12px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:var(--mute)}dd{margin:0;text-align:right}
+input[type=range]{width:100%;accent-color:var(--cyan)}
+h2{margin:0 0 8px;font:600 13px Orbitron,sans-serif;letter-spacing:.15em;color:var(--mute)}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li{display:flex;gap:10px;align-items:center}li img{width:84px;border:1px solid var(--bad)}
+@media (max-width:720px){main{grid-template-columns:minmax(0,1fr)}}
+video{filter:grayscale(1) sepia(1) hue-rotate(62deg) saturate(4) brightness(.9) contrast(1.15)}
+.fx{position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.28) 2px 4px),radial-gradient(transparent 55%,rgba(0,0,0,.75))}
+.aim{position:absolute;top:50%;left:50%;width:70px;height:70px;margin:-35px;border:1px solid var(--cyan);border-radius:50%;z-index:2;background:linear-gradient(var(--cyan),var(--cyan)) center/1px 100% no-repeat,linear-gradient(var(--cyan),var(--cyan)) center/100% 1px no-repeat;opacity:.55}
+.tag{position:absolute;z-index:2;font-size:13px;color:var(--cyan);text-shadow:0 0 4px #000}
+#rec{top:14px;left:50px}#info{bottom:14px;left:50px}
+.graphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.graphs canvas{width:100%;height:90px;display:block}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<main>
+<header><h1>ARGOS</h1><span id="clock">--:--:--</span></header>
+<section>
+  <div id="banner" role="status">SISTEMA DESLIGADO</div>
+  <div class="visor" id="visor"><video id="v" playsinline muted></video><canvas id="over"></canvas><i class="c a"></i><i class="c b"></i><i class="c d"></i><i class="c e"></i><div class="scan"></div><div class="fx"></div><div class="aim"></div><span class="tag" id="rec">OFF</span><span class="tag" id="info">CAM 01</span></div>
+  <div class="row"><button class="main" id="go">ATIVAR CÂMERA</button><button id="snd" aria-pressed="false">SOM: DESLIGADO</button></div>
+  <div class="graphs">
+    <div class="box"><h2>MOVIMENTO % (60 s)</h2><canvas id="g1" width="480" height="180" role="img" aria-label="Gráfico de movimento"></canvas></div>
+    <div class="box"><h2>PESSOAS (60 s)</h2><canvas id="g2" width="480" height="180" role="img" aria-label="Gráfico de pessoas"></canvas></div>
+    <div class="box"><h2>LUZ % (60 s)</h2><canvas id="g3" width="480" height="180" role="img" aria-label="Gráfico de luminosidade"></canvas></div>
+    <div class="box"><h2>ALERTAS POR MINUTO</h2><canvas id="g4" width="480" height="180" role="img" aria-label="Gráfico de alertas nos últimos 10 minutos"></canvas></div>
+  </div>
+</section>
+<aside>
+  <div class="box"><dl><dt>Câmera</dt><dd id="cam">offline</dd><dt>IA</dt><dd id="ai">em espera</dd><dt>Pessoas</dt><dd id="pp">0</dd><dt>Movimento</dt><dd id="mv">0%</dd><dt>Alertas</dt><dd id="n">0</dd><dt>Pico de movimento</dt><dd id="pk">0%</dd><dt>Luz</dt><dd id="lz">-</dd><dt>Resposta da IA</dt><dd id="ms">-</dd><dt>Resolução</dt><dd id="res">-</dd><dt>Tempo ligado</dt><dd id="up">00:00</dd></dl></div>
+  <div class="box"><label for="sens">Sensibilidade do movimento</label><input type="range" id="sens" min="1" max="10" value="6"></div>
+  <div class="box"><h2>REGISTRO</h2><ul id="log"><li id="empty">Sem alertas. As fotos aparecem aqui e somem ao fechar a página.</li></ul></div>
+</aside>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/dist/human.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const v=$('v'),over=$('over'),o=over.getContext('2d');
+const W=160,H=120,small=document.createElement('canvas');small.width=W;small.height=H;
+const sx=small.getContext('2d',{willReadFrequently:true});
+let stream=null,prev=null,timer=null,ai=null,loading=false,aiBusy=false,people=[],seen=0,moved=0,box=null,last=0,count=0,warm=0,sound=false,audio=null,busy=false;
+let since=0,peak=0,ratioNow=0,lightNow=0,h1=[],h2=[],h3=[],times=[];
+function graph(id,data,max,bars,slots){
+  const c=$(id),x=c.getContext('2d'),w=c.width,h=c.height,top=Math.max(max,...data);
+  x.clearRect(0,0,w,h);x.strokeStyle='#14492a';x.lineWidth=2;
+  for(let i=0;i<=3;i++){const y=26+(h-30)*i/3;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();}
+  x.fillStyle='#6fbd85';x.font='20px monospace';x.fillText('máx '+Math.round(top),4,20);
+  x.fillStyle=x.strokeStyle='#39ff6a';x.lineWidth=3;
+  const yy=v=>h-4-(h-30)*v/top;
+  if(bars){data.forEach((v,i)=>x.fillRect(i*w/slots+4,yy(v),w/slots-8,h-4-yy(v)));return;}
+  x.beginPath();data.forEach((v,i)=>x[i?'lineTo':'moveTo'](w*(i+slots-data.length)/(slots-1),yy(v)));x.stroke();
+}
+function charts(){
+  const now=Date.now(),a=Array(10).fill(0);
+  for(const t of times){const m=Math.floor((now-t)/60000);if(m<10)a[9-m]++;}
+  graph('g1',h1,10,false,60);graph('g2',h2,3,false,60);graph('g3',h3,100,false,60);graph('g4',a,5,true,10);
+}
+setInterval(()=>{
+  if(!stream){$('rec').textContent='OFF';return;}
+  h1.push(ratioNow*100);h2.push(people.length);h3.push(lightNow);
+  for(const h of [h1,h2,h3])if(h.length>60)h.shift();
+  const s=Math.floor((Date.now()-since)/1000);
+  $('up').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  $('rec').textContent=(s%2?'● ':'○ ')+'AO VIVO';
+  charts();
+},1000);
+charts();
+
+setInterval(()=>$('clock').textContent=new Date().toLocaleString('pt-BR'),1000);
+function banner(text,cls){const b=$('banner');if(b.textContent!==text)b.textContent=text;b.className=cls||'';$('visor').classList.remove('ok','bad');if(cls)$('visor').classList.add(cls);}
+
+async function loadAI(){
+  if(ai||loading)return;loading=true;$('ai').textContent='carregando...';
+  try{
+    const Lib=window.Human.Human||window.Human.default||window.Human;
+    const h=new Lib({modelBasePath:new URL('.',location.href).href,backend:'webgl',cacheSensitivity:0,filter:{enabled:false},gesture:{enabled:false},face:{enabled:false},body:{enabled:false},hand:{enabled:false},segmentation:{enabled:false},object:{enabled:true,modelPath:'centernet.json',minConfidence:0.45,maxDetected:10,skipFrames:0,skipTime:0}});
+    await h.load();await h.warmup();
+    if(!h.models.loaded().includes('centernet'))throw new Error('modelo');
+    ai=h;$('ai').textContent='pronta';
+  }catch(e){console.error(e);$('ai').textContent='indisponível';}
+  loading=false;
+}
+async function look(){
+  if(!ai||aiBusy||!stream)return;aiBusy=true;
+  try{
+    const t0=performance.now();const r=await ai.detect(v);$('ms').textContent=Math.round(performance.now()-t0)+' ms';
+    people=(r.object||[]).filter(x=>x.label==='person');
+    if(people.length)seen=Date.now();
+  }catch(e){console.error(e);ai=null;people=[];$('ai').textContent='falhou';}
+  aiBusy=false;
+}
+function stop(){
+  clearInterval(timer);
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null;prev=null;people=[];seen=0;moved=0;v.srcObject=null;
+  o.clearRect(0,0,over.width,over.height);
+  $('visor').classList.remove('on');$('go').textContent='ATIVAR CÂMERA';$('cam').textContent='offline';$('pp').textContent='0';$('mv').textContent='0%';
+  banner('SISTEMA DESLIGADO');
+}
+async function start(){
+  if(busy)return;busy=true;banner('ACESSANDO CÂMERA');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480}}});
+    v.srcObject=stream;await v.play();
+    warm=8;prev=null;since=Date.now();$('visor').classList.add('on');$('go').textContent='DESLIGAR';$('cam').textContent='online';
+    timer=setInterval(scan,200);loadAI();
+  }catch(e){
+    stop();
+    banner(e.name==='NotFoundError'?'SEM CÂMERA':'CÂMERA BLOQUEADA','bad');
+    $('cam').textContent='libere a permissão e tente no Chrome';
+  }
+  busy=false;
+}
+function scan(){
+  if(!v.videoWidth)return;
+  sx.drawImage(v,0,0,W,H);
+  const d=sx.getImageData(0,0,W,H).data,g=new Uint8Array(W*H);
+  for(let i=0;i<g.length;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
+  let n=0,x0=W,y0=H,x1=0,y1=0;
+  if(prev)for(let i=0;i<g.length;i++)if(Math.abs(g[i]-prev[i])>28){
+    n++;const x=i%W,y=(i/W)|0;
+    x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+  }
+  prev=g;
+  let sum=0;for(const p of g)sum+=p;
+  lightNow=sum/g.length/255*100;$('lz').textContent=Math.round(lightNow)+'%';
+  $('res').textContent=v.videoWidth+'x'+v.videoHeight;
+  if(over.width!==v.videoWidth){over.width=v.videoWidth;over.height=v.videoHeight;}
+  o.clearRect(0,0,over.width,over.height);
+  look();
+  if(warm>0){warm--;banner('CALIBRANDO');return;}
+  const now=Date.now(),ratio=n/g.length;ratioNow=ratio;peak=Math.max(peak,ratio);$('pk').textContent=Math.round(peak*100)+'%';
+  $('mv').textContent=Math.round(ratio*100)+'%';$('pp').textContent=people.length;
+  if(ratio>(11-$('sens').value)*0.006){moved=now;box=[x0,y0,x1-x0,y1-y0];}
+  const person=now-seen<1500,motion=now-moved<1200;
+  o.lineWidth=3;o.font='18px monospace';
+  if(motion){const kx=over.width/W,ky=over.height/H;o.strokeStyle='#39ff6a';o.setLineDash([8,6]);o.strokeRect(box[0]*kx,box[1]*ky,box[2]*kx,box[3]*ky);o.setLineDash([]);}
+  o.strokeStyle=o.fillStyle='#ff4a3d';
+  for(const p of people){const[x,y,w,h]=p.box;o.strokeRect(x,y,w,h);o.fillText('PESSOA '+Math.round(p.score*100)+'%',x+6,Math.max(20,y+20));}
+  if(person)banner('PESSOA DETECTADA','bad');
+  else if(motion)banner('MOVIMENTO DETECTADO','bad');
+  else banner('ÁREA LIMPA','ok');
+  if((person||motion)&&now-last>5000){last=now;record(person?'Pessoa':'Movimento');}
+}
+function record(kind){
+  const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*v.videoHeight/v.videoWidth);
+  c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  const img=new Image();img.src=c.toDataURL('image/jpeg',.7);img.alt='Foto do alerta';
+  const li=document.createElement('li'),t=document.createElement('span');
+  t.textContent=kind+' às '+new Date().toLocaleTimeString('pt-BR');
+  li.append(img,t);$('empty')?.remove();$('log').prepend(li);
+  if($('log').children.length>8)$('log').lastElementChild.remove();
+  $('n').textContent=++count;times.push(Date.now());
+  if(sound&&audio){const s=audio.createOscillator(),gn=audio.createGain();s.type='square';s.frequency.value=880;gn.gain.value=.08;s.connect(gn).connect(audio.destination);s.start();s.stop(audio.currentTime+.35);}
+}
+$('go').onclick=()=>stream?stop():start();
+(async()=>{try{const p=await navigator.permissions.query({name:'camera'});if(p.state==='granted'&&!stream)start();}catch(e){}})();
+$('snd').onclick=e=>{sound=!sound;audio=audio||new AudioContext();audio.resume();e.target.textContent='SOM: '+(sound?'LIGADO':'DESLIGADO');e.target.setAttribute('aria-pressed',sound);};
+</script>
+</body>
+</html>
