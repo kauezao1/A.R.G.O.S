@@ -52,7 +52,7 @@ video{filter:grayscale(1) sepia(1) hue-rotate(62deg) saturate(4) brightness(.9) 
 <section>
   <div id="banner" role="status">SISTEMA DESLIGADO</div>
   <div class="visor" id="visor"><video id="v" playsinline muted></video><canvas id="over"></canvas><i class="c a"></i><i class="c b"></i><i class="c d"></i><i class="c e"></i><div class="scan"></div><div class="fx"></div><div class="aim"></div><span class="tag" id="rec">OFF</span><span class="tag" id="info">CAM 01</span></div>
-  <div class="row"><button class="main" id="go">ATIVAR CÂMERA</button><button id="snd" aria-pressed="false">SOM: DESLIGADO</button></div>
+  <div class="row"><button class="main" id="go">ATIVAR CÂMERA</button><button id="flip">VIRAR CÂMERA</button><button id="snd" aria-pressed="false">SOM: DESLIGADO</button></div>
   <div class="graphs">
     <div class="box"><h2>MOVIMENTO % (60 s)</h2><canvas id="g1" width="480" height="180" role="img" aria-label="Gráfico de movimento"></canvas></div>
     <div class="box"><h2>PESSOAS (60 s)</h2><canvas id="g2" width="480" height="180" role="img" aria-label="Gráfico de pessoas"></canvas></div>
@@ -72,7 +72,9 @@ const $=id=>document.getElementById(id);
 const v=$('v'),over=$('over'),o=over.getContext('2d');
 const W=160,H=120,small=document.createElement('canvas');small.width=W;small.height=H;
 const sx=small.getContext('2d',{willReadFrequently:true});
-let stream=null,prev=null,timer=null,ai=null,loading=false,aiBusy=false,people=[],seen=0,moved=0,box=null,last=0,count=0,warm=0,sound=false,audio=null,busy=false;
+let stream=null,prev=null,timer=null,ai=null,loading=false,aiBusy=false,people=[],seen=0,moved=0,box=null,last=0,count=0,warm=0,sound=false,audio=null,busy=false,facing='user',lock=null;
+async function awake(){try{lock=await navigator.wakeLock.request('screen');}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream)awake();});
 let since=0,peak=0,ratioNow=0,lightNow=0,h1=[],h2=[],h3=[],times=[];
 function graph(id,data,max,bars,slots){
   const c=$(id),x=c.getContext('2d'),w=c.width,h=c.height,top=Math.max(max,...data);
@@ -124,7 +126,7 @@ async function look(){
   aiBusy=false;
 }
 function stop(){
-  clearInterval(timer);
+  clearInterval(timer);lock?.release().catch(()=>{});lock=null;
   if(stream)stream.getTracks().forEach(t=>t.stop());
   stream=null;prev=null;people=[];seen=0;moved=0;v.srcObject=null;
   o.clearRect(0,0,over.width,over.height);
@@ -134,10 +136,10 @@ function stop(){
 async function start(){
   if(busy)return;busy=true;banner('ACESSANDO CÂMERA');
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480}}});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480}}});
     v.srcObject=stream;await v.play();
     warm=8;prev=null;since=Date.now();$('visor').classList.add('on');$('go').textContent='DESLIGAR';$('cam').textContent='online';
-    timer=setInterval(scan,200);loadAI();
+    timer=setInterval(scan,200);loadAI();awake();
   }catch(e){
     stop();
     banner(e.name==='NotFoundError'?'SEM CÂMERA':'CÂMERA BLOQUEADA','bad');
@@ -187,6 +189,7 @@ function record(kind){
   $('n').textContent=++count;times.push(Date.now());
   if(sound&&audio){const s=audio.createOscillator(),gn=audio.createGain();s.type='square';s.frequency.value=880;gn.gain.value=.08;s.connect(gn).connect(audio.destination);s.start();s.stop(audio.currentTime+.35);}
 }
+$('flip').onclick=()=>{if(busy)return;facing=facing==='user'?'environment':'user';if(stream){stop();start();}};
 $('go').onclick=()=>stream?stop():start();
 (async()=>{try{const p=await navigator.permissions.query({name:'camera'});if(p.state==='granted'&&!stream)start();}catch(e){}})();
 $('snd').onclick=e=>{sound=!sound;audio=audio||new AudioContext();audio.resume();e.target.textContent='SOM: '+(sound?'LIGADO':'DESLIGADO');e.target.setAttribute('aria-pressed',sound);};
